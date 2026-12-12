@@ -1,0 +1,9 @@
+configuration:
+  tunnel_token:
+    name: Tunnel token
+    description: >-
+      Token of a tunnel created in the Cloudflare Zero Trust dashboard
+      (Networks, Tunnels). Pasting the whole install command works too.
+  log_level:
+    name: Log level
+    description: Verbosity of cloudflared's own logs.

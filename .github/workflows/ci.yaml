@@ -1,0 +1,179 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  # Weekly run on main catches breakage that no PR caused (runner image
+  # changes, the quick-tunnel service the test relies on, registry problems).
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+# Nothing by default; each job asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  APP_DIR: cloudflared
+  IMAGE_NAME: ha-cloudflared
+  ARCHITECTURES: '["amd64", "aarch64"]'
+
+jobs:
+  # actionlint and zizmor over this repository's workflows. Reports as
+  # `Workflow lint / Workflows`.
+  workflow-lint:
+    name: Workflow lint
+    permissions:
+      contents: read
+    uses: chainringlabs/ci/.github/workflows/workflow-lint.yml@53ff7fbbab7f22710cd4a14ce42967600a252c02 # v2.3.0
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint app configuration
+        uses: frenck/action-addon-linter@479f4f053b96ed00a83ce2c7d8f858e22475aa98 # v2.21
+        with:
+          path: ./${{ env.APP_DIR }}
+
+      - name: Lint app Dockerfile
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: ${{ env.APP_DIR }}/Dockerfile
+
+      - name: Lint shell scripts
+        run: >-
+          shellcheck
+          tests/e2e.sh
+          "${APP_DIR}/rootfs/etc/services.d/cloudflared/run"
+          "${APP_DIR}/rootfs/etc/services.d/cloudflared/finish"
+
+  e2e:
+    name: End-to-end (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the app image
+        run: docker build --tag "${IMAGE_NAME}:ci" "${APP_DIR}"
+
+      - name: Run the end-to-end test
+        run: tests/e2e.sh "${IMAGE_NAME}:ci"
+
+  # Everything below runs only for pushes to main, after the lints and e2e pass.
+  # It publishes ghcr.io/<owner>/ha-cloudflared:<version>, which Home Assistant pulls.
+
+  prepare:
+    name: Prepare publish
+    needs: [workflow-lint, lint, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      version: ${{ steps.info.outputs.version }}
+      description: ${{ steps.info.outputs.description }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read app information
+        id: info
+        run: |
+          echo "version=$(yq '.version' "${APP_DIR}/config.yaml")" >> "$GITHUB_OUTPUT"
+          echo "description=$(yq '.description' "${APP_DIR}/config.yaml")" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare build matrix
+        id: matrix
+        uses: home-assistant/builder/actions/prepare-multi-arch-matrix@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
+        with:
+          architectures: ${{ env.ARCHITECTURES }}
+          image-name: ${{ env.IMAGE_NAME }}
+          registry-prefix: ghcr.io/${{ github.repository_owner }}
+
+  publish:
+    name: Publish ${{ matrix.arch }} image
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write # Cosign signing
+      packages: write # Push to GHCR
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and push image
+        uses: home-assistant/builder/actions/build-image@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
+        with:
+          arch: ${{ matrix.arch }}
+          container-registry-password: ${{ secrets.GITHUB_TOKEN }}
+          context: ./${{ env.APP_DIR }}
+          image: ${{ matrix.image }}
+          image-tags: |
+            ${{ needs.prepare.outputs.version }}
+            latest
+          labels: |
+            io.hass.type=app
+            io.hass.name=Cloudflare Tunnel
+            io.hass.description=${{ needs.prepare.outputs.description }}
+            io.hass.url=https://github.com/${{ github.repository }}
+          push: "true"
+          version: ${{ needs.prepare.outputs.version }}
+
+  manifest:
+    name: Publish multi-arch manifest
+    needs: [prepare, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      id-token: write # Cosign signing
+      packages: write # Push to GHCR
+    steps:
+      - name: Publish multi-arch manifest
+        uses: home-assistant/builder/actions/publish-multi-arch-manifest@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
+        with:
+          architectures: ${{ env.ARCHITECTURES }}
+          container-registry-password: ${{ secrets.GITHUB_TOKEN }}
+          image-name: ${{ env.IMAGE_NAME }}
+          image-tags: |
+            ${{ needs.prepare.outputs.version }}
+            latest
+          registry-prefix: ghcr.io/${{ github.repository_owner }}

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>chainringlabs/renovate-config"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The app version in config.yaml mirrors the cloudflared version in the Dockerfile. An optional fourth component for app-only releases (2026.12.0.1) is left untouched.",
+      "managerFilePatterns": ["/^cloudflared/config\\.yaml$/"],
+      "matchStrings": [
+        "(?:^|\\n)version: \"(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "cloudflare/cloudflared",
+      "datasourceTemplate": "docker",
+      "extractVersionTemplate": "^(?<version>\\d+\\.\\d+\\.\\d+)$"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "One PR of its own bumps the cloudflared image in the Dockerfile and the app version in config.yaml together. tests/e2e.sh fails if they disagree. Merging it publishes the new app version. Cooldown and automerge come from the shared preset.",
+      "matchPackageNames": ["cloudflare/cloudflared"],
+      "groupName": "cloudflared",
+      "groupSlug": "cloudflared",
+      "commitMessageTopic": "cloudflared"
+    },
+    {
+      "description": "Runner labels are chosen by hand.",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["github-runner"],
+      "enabled": false
+    }
+  ]
+}

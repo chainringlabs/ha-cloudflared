@@ -1,0 +1,4 @@
+# https://developers.home-assistant.io/docs/apps/repository
+name: tgrecojr Home Assistant apps
+url: https://github.com/tgrecojr/ha-cloudflared
+maintainer: T.J. Greco

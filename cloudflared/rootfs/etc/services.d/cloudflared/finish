@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Stops the container when cloudflared exits with an error, so Supervisor sees
+# the failure instead of s6 restarting it forever. 256 means killed by a
+# signal, which is a normal shutdown.
+readonly exit_code="${1}"
+
+if [[ "${exit_code}" -ne 0 && "${exit_code}" -ne 256 ]]; then
+    echo "[cloudflared] Exited with code ${exit_code}, stopping the app." >&2
+    echo "${exit_code}" > /run/s6-linux-init-container-results/exitcode
+    exec /run/s6/basedir/bin/halt
+fi
