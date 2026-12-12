@@ -1,0 +1,39 @@
+#!/usr/bin/with-contenv bash
+# shellcheck shell=bash
+# Starts cloudflared with the options the user set in the app's Configuration tab.
+set -euo pipefail
+
+readonly OPTIONS_FILE=/data/options.json
+
+# Options are read straight from the file, not through the Supervisor API, so
+# the image also runs outside Home Assistant (see tests/e2e.sh).
+option() {
+    jq -r --arg key "$1" '.[$key] // empty' "${OPTIONS_FILE}"
+}
+
+TUNNEL_TOKEN=$(option tunnel_token)
+LOG_LEVEL=$(option log_level)
+
+# The dashboard shows the token inside an install command
+# ("cloudflared service install eyJ..."). Accept the whole line: the token is
+# its last word.
+TUNNEL_TOKEN="${TUNNEL_TOKEN##*[[:space:]]}"
+
+if [[ -z "${TUNNEL_TOKEN}" ]]; then
+    echo "[cloudflared] tunnel_token is not set. Set it in the app configuration." >&2
+    exit 1
+fi
+
+echo "[cloudflared] Starting the tunnel connector (log level ${LOG_LEVEL:-info})"
+
+# The token goes in through the environment, never on the command line, so it
+# does not show up in the process list. cloudflared reads TUNNEL_TOKEN itself.
+export TUNNEL_TOKEN
+
+# The metrics server also serves /ready, which the Docker HEALTHCHECK polls.
+# It listens inside the container only.
+exec s6-setuidgid nobody /usr/bin/cloudflared tunnel \
+    --no-autoupdate \
+    --loglevel "${LOG_LEVEL:-info}" \
+    --metrics 127.0.0.1:20241 \
+    run

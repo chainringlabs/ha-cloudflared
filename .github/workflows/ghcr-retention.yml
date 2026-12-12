@@ -1,0 +1,22 @@
+name: GHCR retention
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC
+
+permissions: {}
+
+jobs:
+  # Keeps `latest` and the 5 most recent version tags of each package. Home
+  # Assistant pulls the tag of the installed app version, so recent version
+  # tags must stay for rollbacks and backup restores. `latest` on the
+  # per-architecture packages is the builder's build cache.
+  prune:
+    permissions:
+      packages: write
+    uses: chainringlabs/ci/.github/workflows/ghcr-retention.yml@53ff7fbbab7f22710cd4a14ce42967600a252c02 # v2.3.0
+    with:
+      # The Home Assistant builder publishes three packages: one image per
+      # architecture and the multi-arch manifest that Home Assistant pulls.
+      packages: ha-cloudflared,amd64-ha-cloudflared,aarch64-ha-cloudflared

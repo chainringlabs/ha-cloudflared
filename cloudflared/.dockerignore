@@ -1,0 +1,4 @@
+# Only the Dockerfile and rootfs/ are needed in the build context. icon.png and
+# logo.png are read by Home Assistant from the repository, not from the image.
+*
+!rootfs

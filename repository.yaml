@@ -1,0 +1,4 @@
+# https://developers.home-assistant.io/docs/apps/repository
+name: Chainring Labs Home Assistant apps
+url: https://github.com/chainringlabs/ha-cloudflared
+maintainer: Chainring Labs
