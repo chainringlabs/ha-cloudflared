@@ -13,13 +13,13 @@ no host network.
 
 ## Install
 
-[![Add this repository to your Home Assistant instance.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Ftgrecojr%2Fha-cloudflared)
+[![Add this repository to your Home Assistant instance.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fchainringlabs%2Fha-cloudflared)
 
 Click the button, or add the repository by hand:
 
 1. In Home Assistant, open **Settings → Apps → App store**.
 2. Open the menu (⋮, top right) → **Repositories**.
-3. Add `https://github.com/tgrecojr/ha-cloudflared`.
+3. Add `https://github.com/chainringlabs/ha-cloudflared`.
 
 Then:
 
@@ -46,7 +46,7 @@ Then:
   on amd64 and aarch64: the built image must refuse to start without a token,
   run cloudflared unprivileged without exposing the token, and connect a
   throwaway quick tunnel to Cloudflare.
-- Merges to `main` publish `ghcr.io/tgrecojr/ha-cloudflared:<version>`. Home
+- Merges to `main` publish `ghcr.io/chainringlabs/ha-cloudflared:<version>`. Home
   Assistant then offers the update.
 
 ## Develop

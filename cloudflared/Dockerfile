@@ -21,5 +21,5 @@ HEALTHCHECK --interval=60s --timeout=5s --start-period=60s --retries=5 \
 LABEL \
     org.opencontainers.image.title="Home Assistant App: Cloudflare Tunnel" \
     org.opencontainers.image.description="Reach Home Assistant through a Cloudflare Tunnel with the official cloudflared connector" \
-    org.opencontainers.image.source="https://github.com/tgrecojr/ha-cloudflared" \
+    org.opencontainers.image.source="https://github.com/chainringlabs/ha-cloudflared" \
     org.opencontainers.image.licenses="MIT"
